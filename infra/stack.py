@@ -181,6 +181,7 @@ class ZerdeTraditionalBotStack(Stack):
             "ZerdeBotImage",
             directory=base_dir,
             file="Dockerfile",
+            platform=ecr_assets.Platform.LINUX_ARM64,
             exclude=[
                 "infra/cdk.out",
                 "infra/cdk.out/**",

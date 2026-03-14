@@ -1,0 +1,15 @@
+.git
+.gitignore
+.venv
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache
+.mypy_cache
+.ruff_cache
+infra/cdk.out
+cdk.out
+alembic/__pycache__
+agent-transcripts
+terminals

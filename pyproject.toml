@@ -1,0 +1,25 @@
+[project]
+name = "zerde-traditional-bot"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "aiogram>=3,<4",
+    "alembic>=1.18.4",
+    "asyncpg>=0.31.0",
+    "aws-cdk-lib>=2,<3",
+    "constructs>=10,<11",
+    "fastapi>=0.135.1",
+    "greenlet>=3.0.0",
+    "pydantic>=2,<3",
+    "pydantic-settings>=2.13.1",
+    "python-dotenv>=1.2.2",
+    "sqlalchemy>=2,<3",
+    "uvicorn[standard]>=0.41.0",
+]
+
+[dependency-groups]
+dev = [
+    "pre-commit>=4.5.1",
+]

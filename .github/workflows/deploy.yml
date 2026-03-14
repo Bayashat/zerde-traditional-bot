@@ -1,0 +1,110 @@
+name: Deploy to AWS
+
+on:
+  push:
+    branches:
+      - main
+
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Target Environment'
+        required: true
+        default: 'dev'
+        type: choice
+        options:
+        - dev
+        - prod
+
+permissions:
+  id-token: write   # OIDC authentication required
+  contents: read
+
+jobs:
+  deploy:
+    name: Build Docker & Deploy Infrastructure
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Determine Target Environment
+        id: determine-env
+        run: |
+          if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
+            # If manual trigger, use user-selected input (dev or prod)
+            echo "TARGET_ENV=${{ inputs.environment }}" >> $GITHUB_ENV
+            echo "Selected manual deployment to: ${{ inputs.environment }}"
+          else
+            # If Push to main, force deployment to dev
+            echo "TARGET_ENV=dev" >> $GITHUB_ENV
+            echo "Push event detected. Defaulting deployment to: dev"
+          fi
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install AWS CDK CLI
+        run: |
+          npm install -g aws-cdk
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: "latest"
+          enable-cache: true
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: eu-central-1
+
+      - name: Install project dependencies with uv
+        run: |
+          uv sync --frozen
+
+      - name: CDK Deploy (Build Docker & Deploy Infra)
+        working-directory: ./infra
+        run: |
+          echo "🚀 Deploying to ${{ env.TARGET_ENV }} environment..." >> $GITHUB_STEP_SUMMARY
+          uv run cdk deploy -c env=${{ env.TARGET_ENV }} --require-approval never
+
+      - name: Refresh EC2 Instances (Zero-Downtime Rollout)
+        working-directory: ./infra
+        run: |
+          echo "🔄 Triggering EC2 instance refresh to apply new Docker image..."
+          STACK_NAME="ZerdeTraditionalBotStack-${{ env.TARGET_ENV }}"
+
+          # CDK output: dynamic ASG name (assuming the output key is ZerdeTraditionalDevAsgName in stack.py)
+          # Note: Ensure the query key prefix matches the CfnOutput key generated in your code
+          ASG_NAME=$(aws cloudformation describe-stacks \
+            --stack-name $STACK_NAME \
+            --region eu-central-1 \
+            --query "Stacks[0].Outputs[?OutputKey=='ZerdeTraditional$(tr '[:lower:]' '[:upper:]' <<< ${TARGET_ENV:0:1})${TARGET_ENV:1}AsgName'].OutputValue" \
+            --output text)
+
+          if [ -n "$ASG_NAME" ] && [ "$ASG_NAME" != "None" ]; then
+            echo "Found ASG: $ASG_NAME. Starting refresh..."
+            aws autoscaling start-instance-refresh \
+              --auto-scaling-group-name $ASG_NAME \
+              --preferences '{"MinHealthyPercentage": 0}'
+            echo "✅ Instance refresh triggered successfully! New containers will boot up."
+          else
+            echo "⚠️ Could not automatically find ASG Name from CloudFormation outputs."
+          fi
+
+      - name: GGenerate Summary
+        if: success()
+        run: |
+          echo "## 🚀 Deployment Successful!" >> $GITHUB_STEP_SUMMARY
+          echo "Docker Image built and pushed to ECR." >> $GITHUB_STEP_SUMMARY
+          echo "EC2 Instances are refreshing to run the new code. 🐳" >> $GITHUB_STEP_SUMMARY

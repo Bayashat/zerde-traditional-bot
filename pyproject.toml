@@ -3,7 +3,7 @@ name = "zerde-traditional-bot"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
-requires-python = ">=3.13"
+requires-python = ">=3.12,<3.13"
 dependencies = [
     "aiogram>=3,<4",
     "alembic>=1.18.4",
